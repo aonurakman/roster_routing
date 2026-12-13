@@ -29,6 +29,7 @@ from mode_choice      import create_travelers
 from components import ClusteredRoutesLoader, resolve_route_set
 from components.population import set_daily_population
 from components.social_connections import generate_social_network
+from visualize.deployment import plot_deployment
 
 if __name__ == "__main__":
     parser = add_arguments()
@@ -62,7 +63,7 @@ if __name__ == "__main__":
     phase_names = ["Human stabilization", "Deployment"]
     
     records_folder = os.path.join(base_dir, f"{args.id}_deploy")
-    plots_folder = os.path.join(base_dir, f"{args.id}/plots")
+    plots_folder = os.path.join(records_folder, "plots")
     mode_choice_save_path = os.path.join(records_folder, "mode_choice/")
     os.makedirs(mode_choice_save_path, exist_ok=True)
 
@@ -293,15 +294,13 @@ if __name__ == "__main__":
         for traveler in mode_choice_model.values():
             traveler.digest_wom(wom)
             
-        if episode % plot_every == 0:
-            env.plot_results()
         pbar.update()
     
     # Finalize the experiment
     pbar.close()
-    env.plot_results()
 
     env.stop_simulation()
     clear_SUMO_files(os.path.join(records_folder, "SUMO_output"), os.path.join(records_folder, "episodes"), remove_additional_files=True)
+    plot_deployment([records_folder])
     if not args.skip_metrics:
         run_metrics_analysis(args.id, results_folder="../results")
