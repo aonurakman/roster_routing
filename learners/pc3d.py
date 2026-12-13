@@ -46,17 +46,13 @@ class SetTokenTeacher(nn.Module):
         self.agent_mlp = Network(state_size, set_embed_dim, num_hidden, widths)
         self.token_queries = nn.Parameter(torch.randn(num_tokens, set_embed_dim) * 0.02)
 
-    def tokens(self, fleet_obs):
+    def forward(self, fleet_obs):
         embeddings = self.agent_mlp(fleet_obs)
         attention = self.token_queries @ embeddings.T / embeddings.shape[-1]**0.5
-        return attention.softmax(dim=-1) @ embeddings
-
-    def forward(self, fleet_obs, local_obs):
-        # Only the reset snapshot enters token pooling; live observations are independent queries.
-        tokens = self.tokens(fleet_obs)
-        queries = self.agent_mlp(local_obs)
-        attention = queries @ tokens.T / tokens.shape[-1]**0.5
-        return attention.softmax(dim=-1) @ tokens
+        tokens = attention.softmax(dim=-1) @ embeddings
+        attention = embeddings @ tokens.T / tokens.shape[-1]**0.5
+        contexts = attention.softmax(dim=-1) @ tokens
+        return tokens, contexts
 
 
 class SetValueCritic(nn.Module):
@@ -66,10 +62,10 @@ class SetValueCritic(nn.Module):
         self.value_head = Network(num_tokens * set_embed_dim + 1, 1, num_hidden, widths)
 
     def forward(self, fleet_obs):
-        tokens = self.teacher.tokens(fleet_obs).flatten()
+        tokens, _ = self.teacher(fleet_obs)
         # Count is training-only. Log scaling accommodates urban fleets with thousands of travelers.
         count = fleet_obs.new_tensor([len(fleet_obs)]).log1p()
-        return self.value_head(torch.cat((tokens, count))).squeeze(-1)
+        return self.value_head(torch.cat((tokens.flatten(), count))).squeeze(-1)
 
 
 class PC3D:
@@ -104,8 +100,8 @@ class PC3D:
     @torch.no_grad()
     def start_day(self, observations, agent_ids):
         assert not self.pending, "Some AV actions did not receive rewards"
-        self.day_records = []
-        self.num_agents = len(agent_ids)
+        self.day_records = {}
+        self.agent_ids = [int(agent_id) for agent_id in agent_ids]
         self.reset_obs = self.old_value = None
         if not agent_ids:
             return
@@ -130,10 +126,11 @@ class PC3D:
         return action.item()
 
     def push(self, agent_id, reward):
-        self.day_records.append((*self.pending.pop(int(agent_id)), reward))
+        key = int(agent_id)
+        self.day_records[key] = (*self.pending.pop(key), reward)
         if not self.pending:
-            assert len(self.day_records) == self.num_agents, "PC3D day ended before every AV acted"
-            states, actions, log_probs, masks, rewards = zip(*self.day_records)
+            assert len(self.day_records) == len(self.agent_ids), "PC3D day ended before every AV acted"
+            states, actions, log_probs, masks, rewards = zip(*(self.day_records[key] for key in self.agent_ids))
             self.memory.append(dict(
                 reset_obs=self.reset_obs,
                 states=torch.as_tensor(np.stack(states)),
@@ -173,7 +170,7 @@ class PC3D:
                     ).mean()
                     value_loss = 0.5 * (self.value_net(day["reset_obs"]) - day["returns"]).square()
                     with torch.no_grad():
-                        teacher_context = self.target_teacher(day["reset_obs"], day["states"])
+                        _, teacher_context = self.target_teacher(day["reset_obs"])
                     distill_loss = F.smooth_l1_loss(student_context, teacher_context)
                     weight = len(day["actions"]) / num_decisions
                     loss = weight * (policy_loss - self.entropy_coef * policy.entropy().mean()

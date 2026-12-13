@@ -13,11 +13,11 @@ always act through this student context. There is no state shared between
 travelers or carried across days, and no fleet-derived actor preprocessing.
 
 The training-only teacher uses learned queries to compress the active fleet's
-reset snapshot into coordination tokens. Each traveler's actual decision
-observation queries these fixed tokens to obtain a personalized target.
-Later live observations never enter token pooling. This differs from the
-original method's simultaneous team observations and keeps the routing
-adaptation causal.
+reset snapshot into coordination tokens. Each traveler's embedding from
+that same snapshot queries the tokens to obtain a personalized target,
+following the original teacher's shared-input construction. Later live
+observations do not enter the teacher. The student still receives its actual
+departure observation and learns to predict its initial teacher context.
 
 The critic consumes flattened tokens and `log(1 + fleet size)` to predict the
 shared terminal fleet return. The count distinguishes otherwise identical
@@ -43,8 +43,8 @@ gate strength.
 
 `config1` uses small shared MLP widths and untuned starting parameters. The
 context recovery quality and routing benefit still need experiments: one
-local observation cannot identify arbitrary fleet compositions. Live queries
-also differ from the reset observations used to train the teacher encoder.
+local observation cannot identify arbitrary fleet compositions. Teacher
+contexts summarize planned fleet conditions, rather than evolving traffic.
 The existing context-recovery ticket tracks this follow-up assessment.
 Run configs identify this implementation as `pc3d_variant: one_step`.
 
