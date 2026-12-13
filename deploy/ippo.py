@@ -21,12 +21,11 @@ import torch
 from routerl         import TrafficEnvironment
 from routerl         import Keychain as kc
 from tqdm            import tqdm
-from numpy.random    import normal
 
 
 from learners        import PPO
 from utils           import *
-from mode_choice      import Traveler
+from mode_choice      import create_travelers
 from components import ClusteredRoutesLoader, resolve_route_set
 from components.population import set_daily_population
 from components.social_connections import generate_social_network
@@ -231,12 +230,6 @@ if __name__ == "__main__":
         for trip in env.last_episode_travel_times
     }
     
-    mode_choice_model = dict()
-    pref_av = normal(loc=pref_av_mean, scale=pref_av_std, size=num_agents)
-    wom_coef = normal(loc=wom_coef_mean, scale=wom_coef_std, size=num_agents)
-    inertia = normal(loc=inertia_mean, scale=inertia_std, size=num_agents)
-    tau = normal(loc=tau_mean, scale=tau_std, size=num_agents)
-    av_bias = normal(loc=av_bias_mean, scale=av_bias_std, size=num_agents)
     connections = generate_social_network(env.all_agents, 
                                           topology=social_topology, 
                                           mean_degree=mean_degree,
@@ -245,14 +238,7 @@ if __name__ == "__main__":
                                           ensure_connected=ensure_connected, 
                                           seed=args.env_seed
                                           )
-    for idx, agent in enumerate(env.all_agents):
-        agent_id = int(agent.id)
-        initial_tt_h = warmup_tt[agent_id]
-        initial_tt_av = initial_tt_h + av_bias[idx]
-        mode_choice_model[agent_id] = Traveler(
-            agent_id, connections[agent_id], pref_av[idx],
-            mc_alpha, wom_coef[idx], inertia[idx], tau[idx], 
-            initial_tt_h, initial_tt_av, args.env_seed)
+    mode_choice_model = create_travelers(env.all_agents, warmup_tt, connections, params, args.env_seed)
         
     mode_choice_stats = list()
     for agent in env.all_agents:
@@ -270,12 +256,13 @@ if __name__ == "__main__":
         set_daily_population(env, human_by_id, av_ids)
         env.reset()
                 
-        if episode % save_every == 0:
+        save_mode_choice = (env.day + 1) % env.save_every == 0
+        if save_mode_choice:
             mode_choice_stats = list()
             for agent in env.all_agents:
-                mode_choice_stats.append(mode_choice_model[int(agent.id)].get_state(mode="short"))
-            df = pd.DataFrame(mode_choice_stats)
-            df.to_csv(os.path.join(mode_choice_save_path, f"mode_{episode}.csv"), index=False)
+                state = mode_choice_model[int(agent.id)].get_state(mode="short")
+                state["cost_h"], state["cost_av"] = state.pop("cost")
+                mode_choice_stats.append(state)
             
         if not env.machine_agents:
             env.step()
@@ -290,6 +277,10 @@ if __name__ == "__main__":
                 action = shared_model.act(observation, agent_id, mask=mask, record=False)
                 
             env.step(action)
+
+        if save_mode_choice:
+            df = pd.DataFrame(mode_choice_stats)
+            df.to_csv(os.path.join(mode_choice_save_path, f"mode_{env.day}.csv"), index=False, float_format="%.3f")
 
         tt_by_id = {
             int(trip[kc.AGENT_ID]): float(trip[kc.TRAVEL_TIME])
