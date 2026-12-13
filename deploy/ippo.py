@@ -23,7 +23,7 @@ from routerl         import Keychain as kc
 from tqdm            import tqdm
 
 
-from learners        import PPO, MAT
+from learners        import PPO, MAT, PC3D
 from utils           import *
 from mode_choice      import create_travelers
 from components import ClusteredRoutesLoader, resolve_route_set
@@ -141,6 +141,8 @@ def main(algorithm="ippo", script_file=__file__):
     dump_config["task_config"] = args.task_conf
     dump_config["script"] = script_path_for_config(script_file)
     dump_config["algorithm"] = ALGORITHM
+    if ALGORITHM == "pc3d":
+        dump_config["pc3d_variant"] = training_config["pc3d_variant"]
     dump_config["observation_type"] = observations
     dump_config["training_run"] = args.training_run
     dump_config["checkpoint"] = str(checkpoint_path)
@@ -161,7 +163,7 @@ def main(algorithm="ippo", script_file=__file__):
         raise ValueError("Checkpoint routes, masks, or observation type differ from deployment.")
 
     model_config = checkpoint["model_config"]
-    model_class = MAT if ALGORITHM == "mat" else PPO
+    model_class = {"ippo": PPO, "mat": MAT, "pc3d": PC3D}[ALGORITHM]
     shared_model = model_class(**model_config, device=device)
     shared_model.policy_net.load_state_dict(checkpoint["models"]["policy_net"])
     shared_model.policy_net.eval()

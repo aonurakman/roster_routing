@@ -1,0 +1,20 @@
+{
+    "training_eps": 4000,
+    "update_every": 16,
+    "batch_size": 8,
+    "num_epochs": 3,
+    "lr": 0.0003,
+    "num_hidden": 1,
+    "widths": [64, 64],
+    "clip_eps": 0.2,
+    "normalize_advantage": true,
+    "entropy_coef": 0.01,
+    "value_loss_coef": 0.5,
+    "max_grad_norm": 1.0,
+    "set_embed_dim": 64,
+    "num_tokens": 4,
+    "distill_weight": 0.1,
+    "teacher_ema_tau": 0.01,
+    "ctx_reliance_min": -6.0,
+    "ctx_reliance_max": 4.0
+}

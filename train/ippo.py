@@ -22,7 +22,7 @@ from tqdm            import tqdm
 from numpy.random    import normal
 
 
-from learners        import PPO, MAT
+from learners        import PPO, MAT, PC3D
 from utils           import *
 from mode_choice      import Traveler
 from components import ClusteredRoutesLoader, resolve_route_set
@@ -129,6 +129,8 @@ def main(algorithm="ippo", script_file=__file__):
     dump_config["alg_config"] = args.alg_conf
     dump_config["script"] = script_path_for_config(script_file)
     dump_config["algorithm"] = ALGORITHM
+    if ALGORITHM == "pc3d":
+        dump_config["pc3d_variant"] = "one_step"
     dump_config["observation_type"] = observations
     dump_config["number_of_paths"] = number_of_paths
     dump_config["num_agents"] = num_agents
@@ -207,6 +209,13 @@ def main(algorithm="ippo", script_file=__file__):
         model_config.update(n_embd=n_embd, n_head=n_head, n_block=n_block,
                             value_loss_coef=value_loss_coef, max_grad_norm=max_grad_norm)
         shared_model = MAT(**model_config, device=device)
+    elif ALGORITHM == "pc3d":
+        model_config.update(num_hidden=num_hidden, widths=widths, set_embed_dim=set_embed_dim,
+                            num_tokens=num_tokens, value_loss_coef=value_loss_coef,
+                            distill_weight=distill_weight, teacher_ema_tau=teacher_ema_tau,
+                            ctx_reliance_min=ctx_reliance_min, ctx_reliance_max=ctx_reliance_max,
+                            max_grad_norm=max_grad_norm)
+        shared_model = PC3D(**model_config, device=device)
     else:
         model_config.update(value_lr=value_lr, num_hidden=num_hidden, widths=widths)
         shared_model = PPO(**model_config, device=device)
@@ -228,7 +237,7 @@ def main(algorithm="ippo", script_file=__file__):
         av_ids = set(fleet_rng.sample(traveler_ids, num_agents_to_switch))
         set_daily_population(env, human_by_id, av_ids)
         reset_observations, _ = env.reset()
-        if ALGORITHM == "mat":
+        if ALGORITHM in ("mat", "pc3d"):
             shared_model.start_day(reset_observations, env.possible_agents)
 
         for agent_id in env.agent_iter():
@@ -256,8 +265,10 @@ def main(algorithm="ippo", script_file=__file__):
             
         if completed_days == training_eps or should_save_model_snapshot(completed_days, training_eps, args.save_model_every):
             models = {"policy_net": shared_model.policy_net.state_dict()}
-            if ALGORITHM == "ippo":
+            if ALGORITHM in ("ippo", "pc3d"):
                 models["value_net"] = shared_model.value_net.state_dict()
+            if ALGORITHM == "pc3d":
+                models["target_teacher"] = shared_model.target_teacher.state_dict()
             torch.save(
                 {
                     "algorithm": ALGORITHM,
@@ -278,7 +289,12 @@ def main(algorithm="ippo", script_file=__file__):
         {"iteration": iteration, "loss": loss}
         for iteration, loss in enumerate(shared_model.loss, start=1)
     ]
-    save_loss_records(records_folder, loss_records, columns=["iteration", "loss"])
+    loss_columns = ["iteration", "loss"]
+    if ALGORITHM == "pc3d":
+        for record, diagnostics in zip(loss_records, shared_model.diagnostics):
+            record.update(diagnostics)
+        loss_columns += ["policy_loss", "value_loss", "distill_loss", "distill_mse", "gate"]
+    save_loss_records(records_folder, loss_records, columns=loss_columns)
 
     env.stop_simulation()
     clear_SUMO_files(os.path.join(records_folder, "SUMO_output"), os.path.join(records_folder, "episodes"), remove_additional_files=True)
