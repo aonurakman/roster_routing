@@ -1,0 +1,11 @@
+{
+    "smooth_by" : 5,
+    "plot_choices" : "basic",
+    "save_every" : 5,
+    "plot_every" : 50,
+
+    "observations" : "trip_info_eta_mask_norm_one_hot",
+
+    "number_of_paths" : 4,
+    "use_clustered_routes": true
+}
