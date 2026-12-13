@@ -1,0 +1,30 @@
+{
+    "mode_choice_model" : "momas",
+
+    "pref_av_mean" : 0.0,
+    "pref_av_std" : 0.0,
+    "tau_mean" : 0.2,
+    "tau_std" : 0.0,
+    "mc_alpha" : 0.2,
+    "wom_weight" : 0.2222222222222222,
+    "opinion_learning_rate" : 1.0,
+    "initial_experience" : 0.01,
+    "initial_wom" : 0.01,
+
+    "social_topology" : "small_world",
+    "mean_degree" : 4,
+    "rewiring_prob" : 0.1,
+    "weight_sigma" : 0.65,
+    "ensure_connected" : false,
+
+    "granularity" : 100,
+    "human_learning_episodes" : 300,
+    "deployment_eps" : 1000,
+    "humans_adapt_during_pretraining" : false,
+    "human_model" : "gawron",
+    "human_alpha" : 0.2,
+    "human_beta" : 1.5,
+    "human_beta_randomness" : 0.1,
+    "human_deterministic" : false,
+    "av_behavior" : "collaborative"
+}

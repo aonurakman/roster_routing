@@ -1,4 +1,6 @@
 {
+    "mode_choice_model" : "gawron",
+
     "pref_av_mean" : 0.0,
     "pref_av_std" : 0.48,
     "wom_coef_mean" : 0.6,
