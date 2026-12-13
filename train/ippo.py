@@ -22,17 +22,17 @@ from tqdm            import tqdm
 from numpy.random    import normal
 
 
-from learners        import PPO
+from learners        import PPO, MAT
 from utils           import *
 from mode_choice      import Traveler
 from components import ClusteredRoutesLoader, resolve_route_set
 from components.population import set_daily_population
 from components.social_connections import generate_social_network
 
-if __name__ == "__main__":
+def main(algorithm="ippo", script_file=__file__):
     parser = add_arguments()
     args = parser.parse_args()
-    ALGORITHM = "ippo"
+    ALGORITHM = algorithm
     configure(args.env_seed, args.torch_seed)
     declare_setup(args, ALGORITHM)
     device = get_device()
@@ -127,7 +127,7 @@ if __name__ == "__main__":
     dump_config["env_config"] = args.env_conf
     dump_config["task_config"] = args.task_conf
     dump_config["alg_config"] = args.alg_conf
-    dump_config["script"] = script_path_for_config(__file__)
+    dump_config["script"] = script_path_for_config(script_file)
     dump_config["algorithm"] = ALGORITHM
     dump_config["observation_type"] = observations
     dump_config["number_of_paths"] = number_of_paths
@@ -200,11 +200,16 @@ if __name__ == "__main__":
     model_config = dict(
         state_size=env.get_observation_function().OBS_SIZE,
         action_space_size=env.action_space_size,
-        batch_size=batch_size, lr=lr, value_lr=value_lr, num_epochs=num_epochs,
-        num_hidden=num_hidden, widths=widths, clip_eps=clip_eps,
-        normalize_advantage=normalize_advantage, entropy_coef=entropy_coef,
+        batch_size=batch_size, lr=lr, num_epochs=num_epochs,
+        clip_eps=clip_eps, normalize_advantage=normalize_advantage, entropy_coef=entropy_coef,
     )
-    shared_model = PPO(**model_config, device=device)
+    if ALGORITHM == "mat":
+        model_config.update(n_embd=n_embd, n_head=n_head, n_block=n_block,
+                            value_loss_coef=value_loss_coef, max_grad_norm=max_grad_norm)
+        shared_model = MAT(**model_config, device=device)
+    else:
+        model_config.update(value_lr=value_lr, num_hidden=num_hidden, widths=widths)
+        shared_model = PPO(**model_config, device=device)
     routing_spec = clustered_loader.routing_spec(records_folder, observations)
     
     ### Learning phase ###
@@ -216,15 +221,15 @@ if __name__ == "__main__":
     fleet_rng = random.Random(seed_rng.getrandbits(64))
     batch_rng = random.Random(seed_rng.getrandbits(64))
 
+    fleet_step = min(granularity, len(traveler_ids))
     for episode in range(training_eps):
-        num_agents_to_switch = fleet_rng.randint(0, len(traveler_ids))
-        num_agents_to_switch = (num_agents_to_switch // granularity) * granularity
+        num_agents_to_switch = fleet_rng.randint(fleet_step, len(traveler_ids))
+        num_agents_to_switch = (num_agents_to_switch // fleet_step) * fleet_step
         av_ids = set(fleet_rng.sample(traveler_ids, num_agents_to_switch))
         set_daily_population(env, human_by_id, av_ids)
-        env.reset()
-
-        if not env.machine_agents:
-            env.step()
+        reset_observations, _ = env.reset()
+        if ALGORITHM == "mat":
+            shared_model.start_day(reset_observations, env.possible_agents)
 
         for agent_id in env.agent_iter():
             observation, reward, termination, truncation, info = env.last()
@@ -250,15 +255,16 @@ if __name__ == "__main__":
             env.plot_results()
             
         if completed_days == training_eps or should_save_model_snapshot(completed_days, training_eps, args.save_model_every):
+            models = {"policy_net": shared_model.policy_net.state_dict()}
+            if ALGORITHM == "ippo":
+                models["value_net"] = shared_model.value_net.state_dict()
             torch.save(
                 {
+                    "algorithm": ALGORITHM,
                     "training_episode": completed_days,
                     "model_config": model_config,
                     "routing_spec": routing_spec,
-                    "models": {
-                        "policy_net": shared_model.policy_net.state_dict(),
-                        "value_net": shared_model.value_net.state_dict(),
-                    },
+                    "models": models,
                 },
                 model_snapshot_path(records_folder, completed_days, "pt"),
             )
@@ -278,3 +284,7 @@ if __name__ == "__main__":
     clear_SUMO_files(os.path.join(records_folder, "SUMO_output"), os.path.join(records_folder, "episodes"), remove_additional_files=True)
     if not args.skip_metrics:
         run_metrics_analysis(args.id, results_folder="../results")
+
+
+if __name__ == "__main__":
+    main()

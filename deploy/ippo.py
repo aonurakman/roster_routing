@@ -23,7 +23,7 @@ from routerl         import Keychain as kc
 from tqdm            import tqdm
 
 
-from learners        import PPO
+from learners        import PPO, MAT
 from utils           import *
 from mode_choice      import create_travelers
 from components import ClusteredRoutesLoader, resolve_route_set
@@ -31,14 +31,16 @@ from components.population import set_daily_population
 from components.social_connections import generate_social_network
 from visualize.deployment import plot_deployment
 
-if __name__ == "__main__":
+def main(algorithm="ippo", script_file=__file__):
     parser = add_arguments()
     args = parser.parse_args()
-    ALGORITHM = "ippo"
+    ALGORITHM = algorithm
     base_dir = os.path.join(repo_root, "results")
     training_folder = os.path.join(base_dir, args.training_run)
     with open(os.path.join(training_folder, "exp_config.json"), encoding="utf-8") as f:
         training_config = json.load(f)
+    if training_config["algorithm"] != ALGORITHM:
+        raise ValueError(f"Use deploy/{training_config['algorithm']}.py for this training run.")
     checkpoint_path = Path(model_snapshot_path(training_folder, training_config["training_eps"], "pt"))
     if not checkpoint_path.is_file():
         raise FileNotFoundError(f"Final training checkpoint not found: {checkpoint_path}")
@@ -137,7 +139,7 @@ if __name__ == "__main__":
     dump_config["route_set"] = route_set
     dump_config["env_config"] = args.env_conf
     dump_config["task_config"] = args.task_conf
-    dump_config["script"] = script_path_for_config(__file__)
+    dump_config["script"] = script_path_for_config(script_file)
     dump_config["algorithm"] = ALGORITHM
     dump_config["observation_type"] = observations
     dump_config["training_run"] = args.training_run
@@ -154,12 +156,13 @@ if __name__ == "__main__":
 
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     if "model_config" not in checkpoint or "routing_spec" not in checkpoint:
-        raise ValueError("Checkpoint is missing model or routing metadata. Use a new IPPO training checkpoint.")
+        raise ValueError("Checkpoint is missing model or routing metadata. Use a new training checkpoint.")
     if checkpoint["routing_spec"] != clustered_loader.routing_spec(records_folder, observations):
         raise ValueError("Checkpoint routes, masks, or observation type differ from deployment.")
 
     model_config = checkpoint["model_config"]
-    shared_model = PPO(**model_config, device=device)
+    model_class = MAT if ALGORITHM == "mat" else PPO
+    shared_model = model_class(**model_config, device=device)
     shared_model.policy_net.load_state_dict(checkpoint["models"]["policy_net"])
     shared_model.policy_net.eval()
     shared_model.policy_net.requires_grad_(False)
@@ -255,7 +258,9 @@ if __name__ == "__main__":
         # Mode choice
         av_ids = {agent_id for agent_id in human_by_id if mode_choice_model[agent_id].choose()}
         set_daily_population(env, human_by_id, av_ids)
-        env.reset()
+        reset_observations, _ = env.reset()
+        if ALGORITHM == "mat":
+            shared_model.start_day(reset_observations, env.possible_agents)
                 
         save_mode_choice = (env.day + 1) % env.save_every == 0
         if save_mode_choice:
@@ -304,3 +309,7 @@ if __name__ == "__main__":
     plot_deployment([records_folder])
     if not args.skip_metrics:
         run_metrics_analysis(args.id, results_folder="../results")
+
+
+if __name__ == "__main__":
+    main()
