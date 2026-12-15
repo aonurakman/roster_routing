@@ -11,6 +11,7 @@ import ast
 import json
 import logging
 import random
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -47,14 +48,22 @@ def main(algorithm="ippo", script_file=__file__):
     route_set = resolve_route_set(args.net, args.route_set)
     print(f"Route set: {route_set}")
 
-    custom_network_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"../networks/{args.net}")
+    source_network_folder = os.path.join(repo_root, "networks", args.net)
     phases = [1, human_learning_episodes + 1]
     phase_names = ["Human stabilization", "AV training"]
     
     base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../results")
-    records_folder = os.path.join(base_dir, f"{args.id}_train")
-    plots_folder = os.path.join(base_dir, f"{args.id}/plots")
-    os.makedirs(records_folder, exist_ok=True)
+    records_folder = os.path.join(base_dir, args.id)
+    plots_folder = os.path.join(records_folder, "plots")
+    os.makedirs(records_folder, exist_ok=False)
+    custom_network_folder = os.path.join(records_folder, "inputs")
+    os.makedirs(custom_network_folder)
+    for filename in (f"{args.net}.net.xml", f"od_{args.net}.txt"):
+        shutil.copy2(os.path.join(source_network_folder, filename), custom_network_folder)
+    shutil.copytree(os.path.join(source_network_folder, "clustered_routes", route_set),
+                    os.path.join(custom_network_folder, route_set))
+    shutil.copy2(os.path.join(repo_root, "config", "env_config", f"{args.env_conf}.json"),
+                 os.path.join(records_folder, "env_config.json"))
 
     od_file_path = os.path.join(custom_network_folder, f"od_{args.net}.txt")
     with open(od_file_path, 'r', encoding='utf-8') as f:
@@ -64,7 +73,7 @@ def main(algorithm="ippo", script_file=__file__):
     destinations = data['destinations']
 
     # Copy agents.csv from custom_network_folder to records_folder
-    agents_csv_path = os.path.join(custom_network_folder, "agents.csv")
+    agents_csv_path = os.path.join(source_network_folder, "agents.csv")
     num_agents = len(pd.read_csv(agents_csv_path))
     if os.path.exists(agents_csv_path):
         new_agents_csv_path = os.path.join(records_folder, "agents.csv")
@@ -79,7 +88,7 @@ def main(algorithm="ippo", script_file=__file__):
     total_episodes = human_learning_episodes + training_eps
             
     action_masks = None
-    route_set_dir = os.path.join(custom_network_folder, "clustered_routes", route_set)
+    route_set_dir = os.path.join(custom_network_folder, route_set)
     clustered_loader = ClusteredRoutesLoader(args.net, route_set_dir=route_set_dir)
     number_of_paths = clustered_loader.get_number_of_paths()
     action_masks = clustered_loader.create_masks(origins, destinations)
@@ -299,7 +308,7 @@ def main(algorithm="ippo", script_file=__file__):
     env.stop_simulation()
     clear_SUMO_files(os.path.join(records_folder, "SUMO_output"), os.path.join(records_folder, "episodes"), remove_additional_files=True)
     if not args.skip_metrics:
-        run_metrics_analysis(args.id, results_folder="../results")
+        run_metrics_analysis(records_folder)
 
 
 if __name__ == "__main__":

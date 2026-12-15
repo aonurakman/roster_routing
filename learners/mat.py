@@ -1,5 +1,3 @@
-"""MAT adapted from URB's route-choice implementation; see mat.md for sources."""
-
 import numpy as np
 import torch
 

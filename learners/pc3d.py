@@ -1,5 +1,3 @@
-"""One-step PC3D for route choice; see pc3d.md for sources and adaptations."""
-
 import copy
 import numpy as np
 import torch

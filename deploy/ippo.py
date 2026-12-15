@@ -11,6 +11,7 @@ import ast
 import json
 import logging
 import random
+import shutil
 from hashlib import sha256
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from tqdm            import tqdm
 from learners        import PPO, MAT, PC3D
 from utils           import *
 from mode_choice      import create_travelers
-from components import ClusteredRoutesLoader, resolve_route_set
+from components import ClusteredRoutesLoader
 from components.population import set_daily_population
 from components.social_connections import generate_social_network
 from visualize.deployment import plot_deployment
@@ -39,6 +40,8 @@ def main(algorithm="ippo", script_file=__file__):
     training_folder = os.path.join(base_dir, args.training_run)
     with open(os.path.join(training_folder, "exp_config.json"), encoding="utf-8") as f:
         training_config = json.load(f)
+    if args.env_seed is None:
+        args.env_seed = training_config["env_seed"]
     if training_config["algorithm"] != ALGORITHM:
         raise ValueError(f"Use deploy/{training_config['algorithm']}.py for this training run.")
     checkpoint_path = Path(model_snapshot_path(training_folder, training_config["training_eps"], "pt"))
@@ -46,11 +49,11 @@ def main(algorithm="ippo", script_file=__file__):
         raise FileNotFoundError(f"Final training checkpoint not found: {checkpoint_path}")
 
     network = training_config["network"]
-    route_set = resolve_route_set(network, training_config["route_set"])
+    route_set = training_config["route_set"]
     configure(args.env_seed, args.torch_seed)
-    declare_setup(args, ALGORITHM, network, route_set)
+    declare_setup(args, ALGORITHM, network, route_set, training_config["env_config"])
     device = get_device()
-    params = read_parameters(args)
+    params = read_parameters(args, training_folder)
     params.pop("humans_adapt_during_pretraining", None)
     params["observations"] = training_config["observation_type"]
 
@@ -60,14 +63,24 @@ def main(algorithm="ippo", script_file=__file__):
     if not use_clustered_routes:
         raise NotImplementedError("This script requires clustered routes.")
 
-    custom_network_folder = os.path.join(repo_root, "networks", network)
     phases = [1, human_learning_episodes + 1]
     phase_names = ["Human stabilization", "Deployment"]
     
-    records_folder = os.path.join(base_dir, f"{args.id}_deploy")
+    records_folder = os.path.join(base_dir, f"{args.training_run}_{args.id}")
     plots_folder = os.path.join(records_folder, "plots")
     mode_choice_save_path = os.path.join(records_folder, "mode_choice/")
-    os.makedirs(mode_choice_save_path, exist_ok=True)
+    os.makedirs(records_folder, exist_ok=False)
+    custom_network_folder = os.path.join(records_folder, "inputs")
+    shutil.copytree(os.path.join(training_folder, "inputs"), custom_network_folder)
+    for filename in ("env_config.json", "agents.csv", "paths.csv", "routes.csv", "route.rou.xml"):
+        shutil.copy2(os.path.join(training_folder, filename), records_folder)
+    shutil.copy2(os.path.join(training_folder, "exp_config.json"),
+                 os.path.join(records_folder, "training_config.json"))
+    os.makedirs(os.path.join(records_folder, "models"))
+    copied_checkpoint = Path(records_folder) / "models" / "policy.pt"
+    shutil.copy2(checkpoint_path, copied_checkpoint)
+    checkpoint_path = copied_checkpoint
+    os.makedirs(mode_choice_save_path)
 
     od_file_path = os.path.join(custom_network_folder, f"od_{network}.txt")
     with open(od_file_path, 'r', encoding='utf-8') as f:
@@ -76,23 +89,14 @@ def main(algorithm="ippo", script_file=__file__):
     origins = data['origins']
     destinations = data['destinations']
 
-    # Copy agents.csv from custom_network_folder to records_folder
-    agents_csv_path = os.path.join(custom_network_folder, "agents.csv")
+    agents_csv_path = os.path.join(records_folder, "agents.csv")
     num_agents = len(pd.read_csv(agents_csv_path))
-    if os.path.exists(agents_csv_path):
-        new_agents_csv_path = os.path.join(records_folder, "agents.csv")
-        with open(agents_csv_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        with open(new_agents_csv_path, 'w', encoding='utf-8') as f:
-            f.write(content)
-        max_start_time = pd.read_csv(new_agents_csv_path)['start_time'].max()
-    else:
-        raise FileNotFoundError(f"Agents CSV file not found at {agents_csv_path}. Please check the network folder.")
+    max_start_time = pd.read_csv(agents_csv_path)['start_time'].max()
             
     total_episodes = human_learning_episodes + deployment_eps
             
     action_masks = None
-    route_set_dir = os.path.join(custom_network_folder, "clustered_routes", route_set)
+    route_set_dir = os.path.join(custom_network_folder, route_set)
     clustered_loader = ClusteredRoutesLoader(network, route_set_dir=route_set_dir)
     number_of_paths = clustered_loader.get_number_of_paths()
     action_masks = clustered_loader.create_masks(origins, destinations)
@@ -137,7 +141,7 @@ def main(algorithm="ippo", script_file=__file__):
     dump_config["env_seed"] = args.env_seed
     dump_config["torch_seed"] = args.torch_seed
     dump_config["route_set"] = route_set
-    dump_config["env_config"] = args.env_conf
+    dump_config["env_config"] = training_config["env_config"]
     dump_config["task_config"] = args.task_conf
     dump_config["script"] = script_path_for_config(script_file)
     dump_config["algorithm"] = ALGORITHM
@@ -145,7 +149,7 @@ def main(algorithm="ippo", script_file=__file__):
         dump_config["pc3d_variant"] = training_config["pc3d_variant"]
     dump_config["observation_type"] = observations
     dump_config["training_run"] = args.training_run
-    dump_config["checkpoint"] = str(checkpoint_path)
+    dump_config["checkpoint"] = os.path.relpath(checkpoint_path, records_folder)
     dump_config["checkpoint_sha256"] = sha256(checkpoint_path.read_bytes()).hexdigest()
     dump_config["action_selection"] = args.action_selection
     dump_config["number_of_paths"] = number_of_paths
@@ -153,8 +157,6 @@ def main(algorithm="ippo", script_file=__file__):
     dump_config["use_action_masks"] = action_masks is not None
     with open(exp_config_path, 'w', encoding='utf-8') as f:
         json.dump(dump_config, f, indent=4)
-
-    clustered_loader.export_paths_routes(records_folder, origins, destinations)
 
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
     if "model_config" not in checkpoint or "routing_spec" not in checkpoint:
@@ -310,7 +312,7 @@ def main(algorithm="ippo", script_file=__file__):
     clear_SUMO_files(os.path.join(records_folder, "SUMO_output"), os.path.join(records_folder, "episodes"), remove_additional_files=True)
     plot_deployment([records_folder])
     if not args.skip_metrics:
-        run_metrics_analysis(args.id, results_folder="../results")
+        run_metrics_analysis(records_folder)
 
 
 if __name__ == "__main__":

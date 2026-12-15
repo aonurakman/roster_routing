@@ -277,7 +277,7 @@ def script_path_for_config(script_file: str, repo_root: Optional[str] = None) ->
     return relative_path.replace(os.sep, "/")
 
 
-def run_metrics_analysis(exp_id: str, results_folder: str = "../results", verbose: bool = False) -> bool:
+def run_metrics_analysis(records_folder: str, verbose: bool = False) -> bool:
     """
     Run analysis/metrics.py for a finished experiment.
 
@@ -287,24 +287,22 @@ def run_metrics_analysis(exp_id: str, results_folder: str = "../results", verbos
     metrics_script = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "analysis", "metrics.py")
     )
-    results_folder_path = os.path.abspath(results_folder)
+    records_folder = os.path.abspath(records_folder)
 
     command = [
         sys.executable,
         metrics_script,
-        "--id",
-        exp_id,
-        "--results-folder",
-        results_folder_path,
+        "--run-dir",
+        records_folder,
     ]
     if verbose:
         command.extend(["--verbose", "True"])
 
-    print(f"Running metrics analysis for experiment '{exp_id}'...")
+    print(f"Running metrics analysis for '{records_folder}'...")
     result = subprocess.run(command, check=False)
     if result.returncode != 0:
         print(
-            f"Warning: Metrics analysis failed for experiment '{exp_id}' "
+            f"Warning: Metrics analysis failed for '{records_folder}' "
             f"(exit code {result.returncode})."
         )
         return False

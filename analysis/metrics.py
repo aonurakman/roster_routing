@@ -839,7 +839,9 @@ RESULTS_DEFAULT_DIR = f"./results"
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Script to process experiment results and generate metrics.")
-    parser.add_argument("--id", type=str, required=True, help="Experiment ID to process.")
+    run_group = parser.add_mutually_exclusive_group(required=True)
+    run_group.add_argument("--id", type=str, help="Experiment ID to process.")
+    run_group.add_argument("--run-dir", type=str, help="Run directory containing exp_config.json.")
     parser.add_argument("--skip-collecting", type=bool, default=False, help="Skip collecting episodes into the combined CSV.")
     parser.add_argument("--results-folder", type=str, default=RESULTS_DEFAULT_DIR, help="Root folder where experiment results are stored.")
     parser.add_argument("--verbose", type=bool, default=False, help="Enable verbose output.")
@@ -855,11 +857,12 @@ if __name__ == "__main__":
         print(f"Skip collecting: {skip_collecting}")
         print(f"results folder: {results_folder}")
 
-    data_path = ""
-    for root, dirs, files in os.walk(results_folder):
-        if exp_id in dirs:
-            data_path = os.path.join(root, exp_id)
-            break
+    data_path = os.path.abspath(args.run_dir) if args.run_dir is not None else ""
+    if args.run_dir is None:
+        for root, dirs, files in os.walk(results_folder):
+            if exp_id in dirs:
+                data_path = os.path.join(root, exp_id)
+                break
 
     if data_path == "":
         print(f"Experiment ID {exp_id} not found in {results_folder}")
@@ -917,6 +920,7 @@ if __name__ == "__main__":
         computed_training_eps = 0   
 
     metric_config = {
+        "run_dir": data_path,
         # Older baseline result folders did not record this field. It is not
         # currently used when calculating metrics, so keep those results
         # analyzable while new launchers record it explicitly.

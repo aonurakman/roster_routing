@@ -18,9 +18,8 @@ def add_arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument('--id', type=str, required=True)
     parser.add_argument('--project', type=str, default=None)
-    parser.add_argument('--env-conf', type=str, default="config1")
     parser.add_argument('--task-conf', type=str, required=True)
-    parser.add_argument('--env-seed', type=int, default=42)
+    parser.add_argument('--env-seed', type=int, default=None)
     parser.add_argument('--torch-seed', type=int, default=42)
     parser.add_argument('--skip-metrics', action='store_true', default=False)
     parser.add_argument('--training-run', type=str, required=True, help='Training run folder under results')
@@ -28,14 +27,14 @@ def add_arguments() -> argparse.ArgumentParser:
     return parser
     
     
-def declare_setup(args: argparse.Namespace, alg: str, network: str, route_set: str) -> None:
+def declare_setup(args: argparse.Namespace, alg: str, network: str, route_set: str, env_config: str) -> None:
     print("### STARTING EXPERIMENT ###")
     print(f"Algorithm: {alg.upper()}")
     print(f"Experiment ID: {args.id}")
     print(f"Training run: {args.training_run}")
     print(f"Network: {network}")
     print(f"Environment seed: {args.env_seed}")
-    print(f"Environment config: {args.env_conf}")
+    print(f"Environment config: {env_config} (inherited)")
     print(f"Task config: {args.task_conf}")
     print(f"Route set: {route_set}")
     print(f"Metrics will {'NOT ' if args.skip_metrics else ''}be computed after the experiment.\n")
@@ -63,10 +62,10 @@ def get_device(declare: bool = True) -> torch.device:
         print(f"Device: {device}")
     return device
     
-def read_parameters(args: argparse.Namespace) -> dict:
+def read_parameters(args: argparse.Namespace, training_folder: str) -> dict:
     config_root = Path(__file__).resolve().parents[1] / "config"
     params = dict()
-    with (config_root / "env_config" / f"{args.env_conf}.json").open(encoding="utf-8") as f:
+    with (Path(training_folder) / "env_config.json").open(encoding="utf-8") as f:
         params.update(json.load(f))
     with (config_root / "task_config" / f"{args.task_conf}.json").open(encoding="utf-8") as f:
         params.update(json.load(f))
@@ -235,7 +234,7 @@ def script_path_for_config(script_file: str, repo_root: Optional[str] = None) ->
     return relative_path.replace(os.sep, "/")
 
 
-def run_metrics_analysis(exp_id: str, results_folder: str = "../results", verbose: bool = False) -> bool:
+def run_metrics_analysis(records_folder: str, verbose: bool = False) -> bool:
     """
     Run analysis/metrics.py for a finished experiment.
 
@@ -245,24 +244,22 @@ def run_metrics_analysis(exp_id: str, results_folder: str = "../results", verbos
     metrics_script = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "analysis", "metrics.py")
     )
-    results_folder_path = os.path.abspath(results_folder)
+    records_folder = os.path.abspath(records_folder)
 
     command = [
         sys.executable,
         metrics_script,
-        "--id",
-        exp_id,
-        "--results-folder",
-        results_folder_path,
+        "--run-dir",
+        records_folder,
     ]
     if verbose:
         command.extend(["--verbose", "True"])
 
-    print(f"Running metrics analysis for experiment '{exp_id}'...")
+    print(f"Running metrics analysis for '{records_folder}'...")
     result = subprocess.run(command, check=False)
     if result.returncode != 0:
         print(
-            f"Warning: Metrics analysis failed for experiment '{exp_id}' "
+            f"Warning: Metrics analysis failed for '{records_folder}' "
             f"(exit code {result.returncode})."
         )
         return False
