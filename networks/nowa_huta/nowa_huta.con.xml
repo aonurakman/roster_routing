@@ -150,7 +150,7 @@
     <connection from="-107557031#2" to="-1447881340#1" fromLane="0" toLane="0"/>
 
     <connection from="-107637004#2" to="914267728#3" fromLane="0" toLane="0"/>
-    <connection from="-107637004#2" to="107934779#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship container cable_car subway aircraft wheelchair scooter drone"/>
+    <connection from="-107637004#2" to="107934779#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship"/>
     <connection from="-107637004#2" to="-914267728#1" fromLane="0" toLane="0"/>
     <connection from="-107637004#2" to="107637004#0" fromLane="0" toLane="0"/>
 
@@ -195,7 +195,7 @@
     <connection from="-107934773#5" to="-107557002#3" fromLane="0" toLane="0"/>
 
     <connection from="-107934779#6" to="-914267728#1" fromLane="0" toLane="0"/>
-    <connection from="-107934779#6" to="107637004#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship container cable_car subway aircraft wheelchair scooter drone"/>
+    <connection from="-107934779#6" to="107637004#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship"/>
     <connection from="-107934779#6" to="914267728#3" fromLane="0" toLane="0"/>
     <connection from="-107934779#6" to="107934779#0" fromLane="0" toLane="0"/>
 
@@ -849,7 +849,7 @@
     <connection from="-1418889256"/>
 
     <connection from="-1418898147#2" to="128172773#3" fromLane="0" toLane="0"/>
-    <connection from="-1418898147#2" to="-1362930687#3" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship container cable_car subway aircraft wheelchair scooter drone"/>
+    <connection from="-1418898147#2" to="-1362930687#3" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship"/>
     <connection from="-1418898147#2" to="-128172773#1" fromLane="0" toLane="0"/>
     <connection from="-1418898147#2" to="1418898147#0" fromLane="0" toLane="0"/>
 
@@ -2627,7 +2627,7 @@
     <connection from="1362930406#0" to="1418898147#3" fromLane="0" toLane="0"/>
 
     <connection from="1362930687#1" to="-128172773#1" fromLane="0" toLane="0"/>
-    <connection from="1362930687#1" to="1418898147#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship container cable_car subway aircraft wheelchair scooter drone"/>
+    <connection from="1362930687#1" to="1418898147#0" fromLane="0" toLane="0" disallow="pedestrian tram rail_urban rail rail_electric rail_fast ship"/>
     <connection from="1362930687#1" to="128172773#3" fromLane="0" toLane="0"/>
     <connection from="1362930687#1" to="-1362930687#3" fromLane="0" toLane="0"/>
 
